@@ -477,7 +477,7 @@ rune.system.Time.prototype.m_initTimeLoop = function() {
 };
 
 /**
- * Calculates tick.
+ * Advances the clock, processes a due frame and schedules the next local tick.
  *
  * @return {undefined}
  * @private
@@ -486,54 +486,75 @@ rune.system.Time.prototype.m_tick = function() {
     if (this.m_running === false) {
         return;
     }
-    
-    this.m_previousTime = this.m_currentTime;
-    this.m_currentTime  = window.performance.now();
 
-    this.m_buffer += this.m_currentTime - this.m_previousTime;
-
+    this.m_updateClock();
     if (this.m_buffer + rune.system.Time.STEP_EPSILON >= this.m_step) {
-        var numUpdates = 0;
-        
-        var cutoff = this.m_currentTime - 1000;
-        var expired = 0;
-        while(expired < this.m_ticks.length && this.m_ticks[expired] <= cutoff) {
-            expired++;
-        }
-        
-        if (expired > 0) {
-            this.m_ticks.splice(0, expired);
-        }
-        
-        this.m_ticks.push(this.m_currentTime);
-        this.m_currentFramerate = this.m_ticks.length;
-        
-        while (this.m_buffer + rune.system.Time.STEP_EPSILON >= this.m_step && 
-            this.m_running === true && 
-            numUpdates < rune.system.Time.MAX_UPDATES
-        ) {
-            this.m_buffer -= this.m_step;
-            if (this.m_buffer < 0) {
-                this.m_buffer = 0;
-            }
-            
-            this.m_execUpdateStack();
-            numUpdates++;
-        }
-        
-        if (numUpdates === rune.system.Time.MAX_UPDATES && 
-            this.m_buffer + rune.system.Time.STEP_EPSILON >= this.m_step
-        ) {
-            this.m_buffer = this.m_buffer % this.m_step;
-        }
-        
+        this.m_recordFrame();
+        this.m_runFixedUpdates();
         if (this.m_running === true) {
             this.m_execRenderStack();
         }
     }
-    
+
     if (this.m_running === true && !this.m_external) {
         this.m_timeLoopID = window.requestAnimationFrame(this.m_tick);
+    }
+};
+
+/**
+ * Samples the current time and accumulates elapsed milliseconds.
+ *
+ * @return {undefined}
+ * @private
+ */
+rune.system.Time.prototype.m_updateClock = function() {
+    this.m_previousTime = this.m_currentTime;
+    this.m_currentTime = window.performance.now();
+    this.m_buffer += this.m_currentTime - this.m_previousTime;
+};
+
+/**
+ * Counts frame timestamps within the last second.
+ *
+ * @return {undefined}
+ * @private
+ */
+rune.system.Time.prototype.m_recordFrame = function() {
+    var cutoff = this.m_currentTime - 1000;
+    var expired = 0;
+    while (expired < this.m_ticks.length && this.m_ticks[expired] <= cutoff) {
+        expired++;
+    }
+
+    if (expired > 0) {
+        this.m_ticks.splice(0, expired);
+    }
+
+    this.m_ticks.push(this.m_currentTime);
+    this.m_currentFramerate = this.m_ticks.length;
+};
+
+/**
+ * Runs due fixed steps and discards the backlog after reaching the update cap.
+ *
+ * @return {undefined}
+ * @private
+ */
+rune.system.Time.prototype.m_runFixedUpdates = function() {
+    var numUpdates = 0;
+    while (this.m_buffer + rune.system.Time.STEP_EPSILON >= this.m_step &&
+        this.m_running === true &&
+        numUpdates < rune.system.Time.MAX_UPDATES
+    ) {
+        this.m_buffer = Math.max(0, this.m_buffer - this.m_step);
+        this.m_execUpdateStack();
+        numUpdates++;
+    }
+
+    if (numUpdates === rune.system.Time.MAX_UPDATES &&
+        this.m_buffer + rune.system.Time.STEP_EPSILON >= this.m_step
+    ) {
+        this.m_buffer = this.m_buffer % this.m_step;
     }
 };
 

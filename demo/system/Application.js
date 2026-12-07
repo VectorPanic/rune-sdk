@@ -30,7 +30,7 @@ demo.system.Application = function() {
         resources: demo.data.Requests,
         useGamepads: true,
         useKeyboard: true,
-        debug: true,
+        debug: false,
         framerate: 30,
         //screenResolutionX: 1280,
         //screenResolutionY: 720
